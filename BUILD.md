@@ -50,3 +50,17 @@ node scripts/check-player.mjs
 ```
 
 双击根目录的 `index.html`，将同目录的 `data/` 与它一起保留。导航和玩家测试可在仅具备 README 所列四项本地输入的情况下运行；源数据对齐检查还会读取导出阶段生成的中间文件。
+
+## 构建第一人称双手、AK-47 和玩家 HUD
+
+在地图打包完成后、执行 `npm run build` 前可运行以下命令。将 `CSGO_DIR` 指向包含完整游戏资源包的本地 CS2 安装。导出脚本读取该版本的 AK-47 高清模型、手臂、手套、持枪待机姿势、雷达图和 Panorama 图标。DMX 读取使用 Blender Source Tools 的 MIT 许可模块，下载位置在项目缓存内。
+
+```sh
+mkdir -p .cache/viewmodel
+curl -fL https://raw.githubusercontent.com/Artfunkel/BlenderSourceTools/3d5fd9bf681547d86fa369715a0e8dd6013edcb7/io_scene_valvesource/datamodel.py -o .cache/viewmodel/datamodel.py
+uv run --python 3.12 --with scipy --with pillow scripts/export-viewmodel.py \
+  --game "$CSGO_DIR" --vrf "$VRF" --dmx-module .cache/viewmodel/datamodel.py
+npm run build
+```
+
+三个生成文件 `data/player-view.js`、`data/player-view.json`、`data/player-hud.js` 随本地地图一起使用，版权归 Valve 或相关权利人。旧数据包也能使用已有的步行和地图浏览功能。[Blender Source Tools](https://github.com/Artfunkel/BlenderSourceTools) · [Source 2 Viewer CLI](https://s2v.app/ValveResourceFormat/guides/command-line.html)

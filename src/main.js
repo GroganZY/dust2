@@ -6,6 +6,8 @@ import { createNavMesh } from './navmesh.js';
 import { loadPlayer } from './player.js';
 import { readResource } from './resource-pack.js';
 import { createNavigation } from './navigation.js';
+import { createPlayerView } from './player-view.js';
+import { createPlayerHud } from './player-hud.js';
 import navData from '../assets/nav-data.json';
 
 async function openMap(){
@@ -17,8 +19,13 @@ async function openMap(){
   const [source,player]=await Promise.all([loadAuthentic(renderer),readResource('playerCollision').then(loadPlayer)]);
   scene.add(source.map);source.map.updateMatrixWorld(true);
   const studio=createStudio(scene,renderer,source.info);
-  const drawSource=createSourceView(renderer,scene,source);
   const nav=createNavMesh(navData);
+  const equipped=Boolean(window.dustResources.playerView && window.dustPlayerArt);
+  const [viewmodel,hud]=equipped ? await Promise.all([
+    createPlayerView(source),createPlayerHud(window.dustPlayerArt,nav)
+  ]) : [];
+  const forward=new T.Vector3();
+  const drawSource=createSourceView(renderer,scene,source);
   let dirty=true,scheduled=false,last=performance.now(),settleUntil=last;
   function schedule(){
     if(scheduled || document.hidden)return;
@@ -34,8 +41,14 @@ async function openMap(){
   }
   function refresh(){dirty=true;wake();}
   const control=createNavigation(canvas,camera,source.map,nav,player,mode=>{
+    hud?.show(mode==='walk');
     const street=mode!=='overview';studio.setStreet(street);source.fog.setStreet(street);refresh();
   },{firstView:'a-ramp',source:true,wake});
+  window.addEventListener('keydown',event=>{
+    if(control.mode==='walk' && event.code==='KeyH' && !event.repeat && !event.metaKey && !event.ctrlKey && !event.altKey){
+      hud?.toggle();refresh();
+    }
+  });
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(3300000/(w*h))));
@@ -55,7 +68,9 @@ async function openMap(){
     if(changed)settleUntil=now+500;
     if(moving || now<settleUntil)schedule();
     if(!changed)return;
-    drawSource(camera,control.mode!=='overview');
+    const walking=control.mode==='walk';
+    drawSource(camera,control.mode!=='overview',walking ? viewmodel : null,player.foot);
+    if(walking)hud?.update(camera,player.foot,forward);
     prevPos.copy(camera.position);prevQ.copy(camera.quaternion);previousFov=camera.fov;dirty=false;
     if(!ready){ready=true;window.dispatchEvent(new Event('dust2-ready'));}
   }

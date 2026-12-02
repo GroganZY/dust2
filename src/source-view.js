@@ -17,7 +17,7 @@ export function createSourceView(renderer,scene,source){
     world.updateMatrixWorld(true);
     world.matrixWorldAutoUpdate=false;
   }
-  return function draw(camera,street){
+  return function draw(camera,street,viewmodel,foot){
     source.post.renderDraw(()=>{
       if(!street){renderer.render(scene,camera);return;}
       farCamera.copy(camera,false);farCamera.near=.4;farCamera.far=18000;
@@ -34,6 +34,7 @@ export function createSourceView(renderer,scene,source){
         renderer.autoClear=false;
         renderer.shadowMap.needsUpdate=updateWorldShadow;
         renderer.render(scene,camera);
+        viewmodel?.(renderer,camera,foot);
       }finally{renderer.autoClear=saved;}
     });
   };
