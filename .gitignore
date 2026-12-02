@@ -1,0 +1,18 @@
+node_modules/
+.cache/
+.venv/
+__pycache__/
+work/
+dist/
+.DS_Store
+._*
+
+# Generated locally from CS2 or community map data
+/data/
+/index.html
+/assets/nav-data.json
+/src/exhibit-section.json
+/src/valve-effect-masks.json
+*.vpk
+*.glb
+*.gltf
