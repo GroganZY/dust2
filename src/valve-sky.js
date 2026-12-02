@@ -80,7 +80,10 @@ export function createValvePostPass(renderer, lutBytes) {
   const gl = renderer.getContext();
   const supported = gl.getInternalformatParameter(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
   const samples = Math.min(supported?.[0] || 0, 4);
-  const linear = new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:true,samples});
+  // Depth is used only during geometry rendering. Both post passes sample color.
+  const linear = new T.WebGLRenderTarget(1,1,{
+    type:T.HalfFloatType,depthBuffer:true,resolveDepthBuffer:false,samples,
+  });
   const bloom = new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType,depthBuffer:false,minFilter:T.LinearMipmapLinearFilter,
     magFilter:T.LinearFilter,generateMipmaps:true,
@@ -145,6 +148,7 @@ export function createValvePostPass(renderer, lutBytes) {
   const size = new T.Vector2();
   function renderDraw(draw, exposure = 1) {
     const dest = renderer.getRenderTarget();
+    const autoClear = renderer.autoClear;
     renderer.getDrawingBufferSize(size);
     linear.setSize(size.x,size.y);
     bloom.setSize(Math.max(1,Math.ceil(size.x/4)),Math.max(1,Math.ceil(size.y/4)));
@@ -152,13 +156,18 @@ export function createValvePostPass(renderer, lutBytes) {
     try {
       renderer.setRenderTarget(linear);
       draw();
+      // Both fullscreen triangles overwrite every pixel with blending disabled.
+      renderer.autoClear=false;
       renderer.setRenderTarget(bloom);
       tri.material=extract;
       renderer.render(screen,camera);
       renderer.setRenderTarget(dest);
       tri.material=grade;
       renderer.render(screen,camera);
-    } finally { renderer.setRenderTarget(dest); }
+    } finally {
+      renderer.autoClear=autoClear;
+      renderer.setRenderTarget(dest);
+    }
   }
   return {
     renderDraw,

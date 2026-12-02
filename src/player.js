@@ -174,6 +174,7 @@ export function createPlayer(world) {
     spawn,tick,nudge,restore,groundBelow,
     jump(){if(grounded)jumpQueued=true;},
     clearInput(){jumpQueued=false;vx=vy=0;},
+    get moving(){return !grounded || vx!==0 || vy!==0 || jumpQueued || eyeZ!==foot.z+(height===STAND?64:46);},
     get foot(){return foot;},get eyeZ(){return eyeZ;},
     get state(){return {foot:{...foot},height,eyeZ,grounded,vx,vy,vz};},
   };

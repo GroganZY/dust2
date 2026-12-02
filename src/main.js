@@ -19,35 +19,52 @@ async function openMap(){
   const studio=createStudio(scene,renderer,source.info);
   const drawSource=createSourceView(renderer,scene,source);
   const nav=createNavMesh(navData);
-  let dirty=true;
+  let dirty=true,scheduled=false,last=performance.now(),settleUntil=last;
+  function schedule(){
+    if(scheduled || document.hidden)return;
+    scheduled=true;
+    requestAnimationFrame(draw);
+  }
+  function wake(){
+    const now=performance.now();
+    if(!scheduled)last=now;
+    // Allow damping and fixed-step input transitions to settle before sleeping.
+    settleUntil=now+500;
+    schedule();
+  }
+  function refresh(){dirty=true;wake();}
   const control=createNavigation(canvas,camera,source.map,nav,player,mode=>{
-    const street=mode!=='overview';studio.setStreet(street);source.fog.setStreet(street);dirty=true;
-  },{firstView:'a-ramp',source:true});
+    const street=mode!=='overview';studio.setStreet(street);source.fog.setStreet(street);refresh();
+  },{firstView:'a-ramp',source:true,wake});
   function resize(){
     const w=canvas.clientWidth,h=canvas.clientHeight;
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(3300000/(w*h))));
-    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();dirty=true;
+    renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();refresh();
   }
   resize();window.addEventListener('resize',()=>{resize();if(control.mode==='overview')control.overview();});
   renderer.shadowMap.needsUpdate=true;
   const prevPos=new T.Vector3(),prevQ=new T.Quaternion();
-  let last=performance.now(),previousFov=-1,ready=false;
+  let previousFov=-1,ready=false;
   function draw(now){
-    requestAnimationFrame(draw);
     const dt=Math.min(.2,Math.max(0,(now-last)/1000));last=now;
-    if(document.hidden)return;
-    control.tick(dt);
-    if(!dirty&&prevPos.distanceToSquared(camera.position)<1e-12&&prevQ.angleTo(camera.quaternion)<1e-6&&camera.fov===previousFov)return;
+    if(document.hidden){scheduled=false;return;}
+    const moving=control.tick(dt);
+    scheduled=false;
+    const changed=dirty || prevPos.distanceToSquared(camera.position)>=1e-12 ||
+      prevQ.angleTo(camera.quaternion)>=1e-6 || camera.fov!==previousFov;
+    if(changed)settleUntil=now+500;
+    if(moving || now<settleUntil)schedule();
+    if(!changed)return;
     drawSource(camera,control.mode!=='overview');
     prevPos.copy(camera.position);prevQ.copy(camera.quaternion);previousFov=camera.fov;dirty=false;
     if(!ready){ready=true;window.dispatchEvent(new Event('dust2-ready'));}
   }
   if(new URLSearchParams(location.search).has('inspect')){
     window.dustAtlas={scene,camera,renderer,control,nav,map:source.map,report:source.lmStats,
-      adjustLight:source.post.setLightUnits,refresh:()=>{dirty=true;}};
+      adjustLight:source.post.setLightUnits,refresh};
   }
-  document.addEventListener('visibilitychange',()=>{last=performance.now();dirty=true;});
-  requestAnimationFrame(draw);
+  document.addEventListener('visibilitychange',()=>{last=performance.now();refresh();});
+  wake();
 }
 openMap().catch(error=>{
   console.error(error);

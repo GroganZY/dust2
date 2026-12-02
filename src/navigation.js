@@ -13,6 +13,8 @@ const streetEntrance={id:'a-ramp',position:{x:1450,y:2050,z:-6},lookAt:{x:1345,y
 
 export function createNavigation(canvas,camera,root,nav,player,onMode,options={}) {
   const orbit=new OrbitControls(camera,canvas);
+  const wake=options.wake ?? (()=>{});
+  orbit.addEventListener('change',wake);
   orbit.enableDamping=true;orbit.dampingFactor=.093;orbit.zoomSpeed=.87;orbit.rotateSpeed=.66;
   orbit.maxPolarAngle=Math.PI*.485;orbit.minDistance=6;orbit.maxDistance=410;
   orbit.maxTargetRadius=69;orbit.panSpeed=.8;
@@ -26,6 +28,7 @@ export function createNavigation(canvas,camera,root,nav,player,onMode,options={}
   let mode='overview',yaw=0,pitch=0,landing=null,lastWalk=null;
   let hadMouseLock=false,unlockedAt=-Infinity,edgeTurn=0;
   function clearInput(){
+    wake();
     keys.clear();touchDrive.set(0,0);player.clearInput();touchDuck=false;edgeTurn=0;
   }
   function rememberWalk(){
@@ -140,6 +143,7 @@ export function createNavigation(canvas,camera,root,nav,player,onMode,options={}
     canvas.focus({preventScroll:true});captureLook();
   }
   function move(fwd,side,vertical=0) {
+    wake();
     finishLanding();
     camera.getWorldDirection(direction);
     if(mode!=='fly')direction.y=0;
@@ -154,6 +158,7 @@ export function createNavigation(canvas,camera,root,nav,player,onMode,options={}
     }
   }
   function turn(dx,dy){
+    wake();
     finishLanding();yaw-=dx*.003;pitch=T.MathUtils.clamp(pitch-dy*.003,-1.49,1.49);aim();
   }
   async function captureLook(){
@@ -174,10 +179,10 @@ export function createNavigation(canvas,camera,root,nav,player,onMode,options={}
   bindRoamGestures(canvas,{
     isRoaming:()=>mode!=='overview',reset:overview,activateAt,
     look:turn,captureLook,toggleFlight:changeMode,
-    edgeTurn:value=>{edgeTurn=value;},
-    jump:()=>{if(mode==='walk'){finishLanding();player.jump();}},
-    crouch:down=>{touchDuck=down && mode==='walk';},
-    drive:(forward,side)=>{touchDrive.set(side,forward);if(forward||side)finishLanding();},
+    edgeTurn:value=>{edgeTurn=value;wake();},
+    jump:()=>{if(mode==='walk'){finishLanding();player.jump();wake();}},
+    crouch:down=>{touchDuck=down && mode==='walk';wake();},
+    drive:(forward,side)=>{touchDrive.set(side,forward);wake();if(forward||side)finishLanding();},
     pan:(dx,dy)=>move(dy*.021,-dx*.021),dolly:n=>move(-T.MathUtils.clamp(n,-300,300)*.019,0)
   });
   window.addEventListener('keydown',e=>{
@@ -198,13 +203,13 @@ export function createNavigation(canvas,camera,root,nav,player,onMode,options={}
     if(mode==='overview')return;
     if(e.code==='KeyF'&&!e.repeat){changeMode();return;}
     if(e.code==='Space' && mode==='walk'){
-      e.preventDefault();finishLanding();if(!e.repeat)player.jump();return;
+      e.preventDefault();finishLanding();if(!e.repeat)player.jump();wake();return;
     }
     if(playerKey||e.code==='KeyQ'||e.code==='KeyE'){
-      e.preventDefault();finishLanding();keys.add(e.code);
+      e.preventDefault();finishLanding();keys.add(e.code);wake();
     }
   });
-  window.addEventListener('keyup',e=>keys.delete(e.code));
+  window.addEventListener('keyup',e=>{if(keys.delete(e.code))wake();});
   window.addEventListener('blur',clearInput);
   doc.addEventListener('visibilitychange',()=>{if(doc.hidden)clearInput();});
   function tick(dt){
@@ -215,7 +220,7 @@ export function createNavigation(canvas,camera,root,nav,player,onMode,options={}
       camera.quaternion.slerpQuaternions(landing.startQ,landing.endQ,ease);
       camera.fov=T.MathUtils.lerp(landing.startFov,69,ease);camera.updateProjectionMatrix();
       if(t===1)landing=null;
-      return;
+      return Boolean(landing);
     }
     const n=k=>Number(keys.has(k));
     const dyaw=T.MathUtils.clamp(n('ArrowLeft')-n('ArrowRight')-edgeTurn,-1,1);
@@ -227,12 +232,13 @@ export function createNavigation(canvas,camera,root,nav,player,onMode,options={}
     if(mode==='fly'){
       const speed=dt*9*(shift?2.25:1)/Math.max(1,Math.hypot(fwd,side,v));
       if(fwd||side||v)move(fwd*speed,side*speed,v*speed);
-      return;
+      return Boolean(fwd||side||v||dyaw||dpitch);
     }
     const sin=Math.sin(yaw),cos=Math.cos(yaw);
     player.tick(dt,{x:side*cos-fwd*sin,y:side*sin+fwd*cos,slow:shift,
       duck:touchDuck||keys.has('KeyC')||keys.has('ControlLeft')||keys.has('ControlRight')});
     camera.position.copy(atFoot());
+    return Boolean(fwd||side||dyaw||dpitch||player.moving);
   }
   overview();
   const viewFromHash=()=>{const id=location.hash.slice(1)||options.firstView;if(!id||!visit(id))overview();};
